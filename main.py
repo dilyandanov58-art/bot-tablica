@@ -1,150 +1,89 @@
-import os, requests, pandas as pd, matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from datetime import datetime, timezone
+import requests
+import csv
+import os
+from datetime import datetime
 
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-CHAT_ID = os.getenv("CHAT_ID")
+START_EUR = 30.0
+MONETI = ["bitcoin", "ethereum", "solana", "ripple", "dogecoin", "cardano", "polkadot", "avalanche", "chainlink", "polygon", "litecoin", "tron", "near", "aptos", "arbitrum"]
+IMENA = {"bitcoin": "BTC", "ethereum": "ETH", "solana": "SOL", "ripple": "XRP", "dogecoin": "DOGE", "cardano": "ADA", "polkadot": "DOT", "avalanche": "AVAX", "chainlink": "LINK", "polygon": "MATIC", "litecoin": "LTC", "tron": "TRX", "near": "NEAR", "aptos": "APT", "arbitrum": "ARB"}
+TABLICA = "tablica.csv"
+SMETKA = "smetka.csv"
 
-SYMBOLS = {
-    "AUDI": "audi-6",
-    "BTC": "bitcoin",
-    "ETH": "ethereum",
-    "SOL": "solana",
-    "XRP": "xrp",
-    "DOGE": "dogecoin",
-    "ADA": "cardano",
-    "LINK": "chainlink",
-}
-
-def send_telegram(text, chat_id=None):
-    if chat_id is None:
-        chat_id = CHAT_ID
-    if not BOT_TOKEN:
-        print("NYAMA BOT_TOKEN")
-        return
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+def vzemi_ceni():
+    ids = ",".join(MONETI)
+    url = f"https://api.coingecko.com/api/v3/simple/price?ids={ids}&vs_currencies=eur"
     try:
-        r = requests.post(url, data={"chat_id": chat_id, "text": text}, timeout=20)
-        print("IZPRATENO:", r.status_code)
-    except Exception as e:
-        print("GRESKA USTA:", e)
+        r = requests.get(url, timeout=20)
+        d = r.json()
+        ceni = {}
+        for m in MONETI:
+            if m in d:
+                ceni[m] = float(d[m]["eur"])
+        return ceni
+    except:
+        return {}
 
-def send_photo(path, caption, chat_id=None):
-    if chat_id is None:
-        chat_id = CHAT_ID
-    try:
-        url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
-        with open(path, "rb") as f:
-            requests.post(url, data={"chat_id": chat_id, "caption": caption}, files={"photo": f}, timeout=30)
-        print("SNIMKA IZPRATENA")
-    except Exception as e:
-        print("GRESKA SNIMKA:", e)
+def cheti_smetka():
+    if os.path.exists(SMETKA):
+        try:
+            with open(SMETKA, newline='', encoding='utf-8') as f:
+                red = list(csv.DictReader(f))
+                if red:
+                    p = red[-1]
+                    return {"cash": float(p.get("cash", START_EUR)), "moneta": p.get("moneta", ""), "kolichestvo": float(p.get("kolichestvo", 0)), "kupena_na": float(p.get("kupena_na", 0)), "varh": float(p.get("varh", 0)) if p.get("varh") else 0, "suma": float(p.get("suma", 0)) if p.get("suma") else 0}
+        except:
+            pass
+    return {"cash": START_EUR, "moneta": "", "kolichestvo": 0, "kupena_na": 0, "varh": 0, "suma": 0}
 
-def get_prices():
-    try:
-        ids = ",".join(SYMBOLS.values())
-        url = f"https://api.coingecko.com/api/v3/simple/price?ids={ids}&vs_currencies=usd&include_24hr_change=true"
-        r = requests.get(url, timeout=20).json()
-        prices = {}
-        change = {}
-        for sym, cid in SYMBOLS.items():
-            if cid in r:
-                prices[sym] = r[cid]["usd"]
-                change[sym] = r[cid].get("usd_24h_change", 0)
-        return prices, change
-    except Exception as e:
-        print("GRESKA OCHI:", e)
-        return {}, {}
+def zapishi_smetka(s):
+    nov = not os.path.exists(SMETKA)
+    with open(SMETKA, "a", newline='', encoding='utf-8') as f:
+        w = csv.writer(f)
+        if nov:
+            w.writerow(["cash", "moneta", "kolichestvo", "kupena_na", "varh", "suma"])
+        w.writerow([round(s["cash"], 2), s["moneta"], s["kolichestvo"], s["kupena_na"], s["varh"], s["suma"]])
 
-def save_row(prices):
-    try:
-        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
-        row = {"time": now}
-        row.update(prices)
-        df = pd.DataFrame([row])
-        if os.path.exists("tablica.csv"):
-            df.to_csv("tablica.csv", mode="a", header=False, index=False)
-        else:
-            df.to_csv("tablica.csv", index=False)
-        print("ZAPISANO V TABLICA")
-    except Exception as e:
-        print("GRESKA TABLICA:", e)
-
-def make_chart(prices, change, title="GRAFIKA"):
-    try:
-        names = list(prices.keys())
-        vals = [change.get(k, 0) for k in names]
-        plt.figure(figsize=(10, 5))
-        colors = ["green" if v >= 0 else "red" for v in vals]
-        plt.bar(names, vals, color=colors)
-        plt.title(title)
-        plt.ylabel("24h %")
-        plt.grid(axis="y", alpha=0.3)
-        plt.tight_layout()
-        plt.savefig("chart.png")
-        plt.close()
-        return "chart.png"
-    except Exception as e:
-        print("GRESKA CHART:", e)
-        return None
-
-def check_commands():
-    if not BOT_TOKEN:
-        return
-    try:
-        url = f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates"
-        r = requests.get(url, timeout=20).json()
-        updates = r.get("result", [])[-5:]
-        for u in updates:
-            msg = u.get("message", {})
-            text = msg.get("text", "").strip().lower()
-            cid = msg.get("chat", {}).get("id")
-            if text in ["/balance", "/start", "balance"]:
-                print(f"CHUH: {text} OT {cid}")
-                prices, change = get_prices()
-                if prices:
-                    lines = ["💰 BALANCE - SEGA:"]
-                    for s in SYMBOLS:
-                        if s in prices:
-                            lines.append(f"{s}: ${prices[s]:,.4f} ({change.get(s,0):+.2f}%)")
-                    send_telegram("\n".join(lines), chat_id=cid)
-    except Exception as e:
-        print("GRESKA USHI:", e)
+def zapishi_tablica(deistvie, moneta, cena, balans):
+    nov = not os.path.exists(TABLICA)
+    with open(TABLICA, "a", newline='', encoding='utf-8') as f:
+        w = csv.writer(f)
+        if nov:
+            w.writerow(["data", "deistvie", "moneta", "cena", "balans"])
+        w.writerow([datetime.now().isoformat(), deistvie, moneta, cena, round(balans, 2)])
 
 def main():
-    print("START BOT - S USHI I USTA")
-    check_commands()
-    prices, change = get_prices()
-    if not prices:
-        print("NYAMA CENI - STOP")
+    ceni = vzemi_ceni()
+    if not ceni:
+        print("Nyama ceni")
         return
-    save_row(prices)
-    btc_ch = change.get("BTC", 0)
-    now = datetime.now(timezone.utc)
-    for s, ch in change.items():
-        if abs(ch) >= 5:
-            txt = f"⚡ EKSTREMNO! {s} mradna {ch:.2f}% za 24h! BTC e {btc_ch:.2f}%"
-            send_telegram(txt)
-            p = make_chart(prices, change, f"EKSTREMNO {s}")
-            if p:
-                send_photo(p, txt)
-    best = None
-    best_diff = 2
-    for s, ch in change.items():
-        if s == "BTC":
-            continue
-        diff = ch - btc_ch
-        if diff > best_diff:
-            best_diff = diff
-            best = s
-    if best:
-        send_telegram(f"🟢 NAI-DOBRA vs BTC: {best} +{best_diff:.2f}% nad BTC! BTC: {btc_ch:.2f}% | {best}: {change[best]:.2f}%")
-    if now.hour == 18:
-        p = make_chart(prices, change, "DNEVNA GRAFIKA")
-        if p:
-            send_photo(p, "📊 DNEVNA GRAFIKA - 24h promqna")
-    print("GOTOVO")
+    s = cheti_smetka()
+    print(f"BALANS: {s['cash']:.2f} EUR")
+    if s["moneta"] and s["moneta"] in ceni:
+        m = s["moneta"]
+        cena = ceni[m]
+        if cena > s["varh"]:
+            s["varh"] = cena
+            print(f"NOV VARH {m}: {cena}")
+            zapishi_smetka(s)
+        granica_varh = s["varh"] * 0.98
+        granica_zaguba = s["kupena_na"] * 0.98
+        if cena <= granica_varh or cena <= granica_zaguba:
+            prodajba = s["kolichestvo"] * cena
+            pechalba = prodajba - s["suma"]
+            nov_balans = s["suma"] + pechalba
+            print(f"PRODADO {IMENA.get(m,m)} @ {cena} - Pechalba: {pechalba:.2f} - Nov balans: {nov_balans:.2f} EUR!")
+            zapishi_tablica(f"PRODADO Pechalba {pechalba:.2f}", m, cena, nov_balans)
+            zapishi_smetka({"cash": nov_balans, "moneta": "", "kolichestvo": 0, "kupena_na": 0, "varh": 0, "suma": 0})
+            return
+    if not s["moneta"]:
+        nai_dobra = list(ceni.keys())[0]
+        cena = ceni[nai_dobra]
+        if s["cash"] >= 5:
+            suma = s["cash"]
+            kol = suma / cena
+            print(f"KUPI {IMENA.get(nai_dobra,nai_dobra)} za {suma:.2f} EUR")
+            zapishi_smetka({"cash": 0, "moneta": nai_dobra, "kolichestvo": kol, "kupena_na": cena, "varh": cena, "suma": suma})
+            zapishi_tablica("KUPI", nai_dobra, cena, 0)
 
 if __name__ == "__main__":
     main()
