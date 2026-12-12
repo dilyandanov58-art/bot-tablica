@@ -1,7 +1,7 @@
 name: Bot2
 on:
   schedule:
-    - cron: "*/7 * * * *"
+    - cron: "* * * * *"
   workflow_dispatch:
 jobs:
   run:
