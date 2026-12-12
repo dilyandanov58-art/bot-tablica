@@ -54,8 +54,8 @@ def zapishi_tablica(deistvie, moneta, cena, balans):
     with open(TABLICA, "a", newline='', encoding='utf-8') as f:
         w = csv.writer(f)
         if nov:
-            w.writerow(["data", "deistvie", "moneta", "cena", "balans"])
-        w.writerow([datetime.now().isoformat(), deistvie, moneta, cena, round(balans, 2)])
+            w.writerow(["data", "deistvie", "moneta", "cena", "balans", "WORKER"])
+        w.writerow([datetime.now().isoformat(), deistvie, moneta, cena, round(balans, 2), WORKER])
 
 def main():
     ceni = vzemi_ceni()
