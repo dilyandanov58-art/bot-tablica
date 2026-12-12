@@ -85,7 +85,7 @@ def main():
     if not s["moneta"]:
         nai_dobra = list(ceni.keys())[0]
         cena = ceni[nai_dobra]
-        if s["cash"] >= 5:
+        if s["cash"] >= 30:
             suma = s["cash"]
             kol = suma / cena
             print(f"KUPI {IMENA.get(nai_dobra,nai_dobra)} za {suma:.2f} EUR - CELIYA BALANS + PECHALBATA!")
