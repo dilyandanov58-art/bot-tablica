@@ -72,8 +72,8 @@ def main():
             s["varh"] = cena
             print(f"NOV VARH {m}: {cena} - NE PRODAVAM!")
             zapishi_smetka(s)
-        granica_varh = s["varh"] * 0.98
-        granica_zaguba = s["kupena_na"] * 0.98
+        granica_varh = s["varh"] * 0.9999
+        granica_zaguba = s["kupena_na"] * 0.9999
         if cena <= granica_varh or cena <= granica_zaguba:
             prodajba = s["kolichestvo"] * cena
             pechalba = prodajba - s["suma"]
