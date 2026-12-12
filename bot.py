@@ -1,6 +1,7 @@
 import requests
 import csv
 import os
+WORKER = os.getenv("WORKER", "1")
 from datetime import datetime
 
 START_EUR = 30.0
