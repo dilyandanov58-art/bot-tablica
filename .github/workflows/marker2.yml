@@ -16,6 +16,7 @@ jobs:
       - run: |
           git config user.name "bot"
           git config user.email "bot@bot.com"
+          git pull --rebase || true
           git add tablica.csv smetka.csv
           git commit -m "update" || true
-          git push
+          git push || (git pull --rebase && git push) || true
